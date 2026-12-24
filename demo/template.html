@@ -13,7 +13,7 @@
   --pos:#257de0; --neg:#ec4647;
   --good:#0a8a2a; --good-bg:#e3f5e7; --warn:#9a6700; --warn-bg:#fff3d6; --bad:#c62828; --bad-bg:#fde7e7;
   --grid:#e6e9ee; --accent:#1757ac;
-  --c-benign:#00a888; --c-bruteforce:#6a4ce2; --c-dos:#ec4647; --c-recon:#f2a600;
+  --c-benign:#00a888; --c-bruteforce:#6a4ce2; --c-dos:#ec4647; --c-recon:#f2a600; --c-c2:#257de0; --c-transfer:#ee7fac;
   --radius:12px; --shadow:0 1px 2px rgba(0,0,0,.05),0 4px 16px rgba(0,0,0,.05);
   font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
 }
@@ -25,7 +25,7 @@
   --pos:#338ced; --neg:#eb6263;
   --good:#4cc46a; --good-bg:#16301d; --warn:#e0b040; --warn-bg:#33290f; --bad:#ff7b7b; --bad-bg:#3a1a1a;
   --grid:#2a2f35; --accent:#84b9f3;
-  --c-benign:#00a888; --c-bruteforce:#9887ef; --c-dos:#eb6263; --c-recon:#d28e05;
+  --c-benign:#00a888; --c-bruteforce:#9887ef; --c-dos:#eb6263; --c-recon:#d28e05; --c-c2:#338ced; --c-transfer:#e24d8b;
   --shadow:none;
 }
 *{box-sizing:border-box}
@@ -67,14 +67,14 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);ver
 th{color:var(--text-2);font-weight:600;font-size:13px}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 code,.mono{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px}
-.pipeline{display:grid;grid-template-columns:repeat(7,1fr);gap:10px}
-@media(max-width:900px){.pipeline{grid-template-columns:1fr 1fr}}
+.pipeline{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+@media(max-width:900px){.pipeline{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .step{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;cursor:pointer;transition:.15s}
 .step:hover{border-color:var(--accent);transform:translateY(-2px)}
 .step .n{font-size:12px;font-weight:700;color:var(--accent)}
 .step .t{font-weight:600;margin:2px 0 4px}
 .step .d{font-size:13px;color:var(--text-2)}
-.step .w{font-size:12px;color:var(--text-3);margin-top:6px}
+.step .w{font-size:12px;color:var(--text-3);margin-top:6px;overflow-wrap:anywhere}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--text-2);margin:6px 0 4px}
 .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
 .legend i.box{height:10px;width:10px;border-radius:2px}
@@ -116,7 +116,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:14px}
 <section id="intro">
   <div class="kicker">CSE498R · Quantitative XAI for network intrusion detection</div>
   <h1>An intrusion detector says “attack”.<br>Can we trust <em>why</em>?</h1>
-  <p class="lead">We trained Random Forest and XGBoost detectors on two official 2025 testbed datasets, explained every alert with <b>TreeSHAP</b> and <b>LIME</b>, and then <b>tested the explanations</b>: if the features an explainer calls important really drive the decision, hiding them should change the model's prediction more than hiding random features.</p>
+  <p class="lead">We trained Random Forest and XGBoost detectors on two official 2025 testbed datasets, explained a sample of their alerts with <b>TreeSHAP</b> and <b>LIME</b>, and then <b>tested the explanations</b>: if the features an explainer calls important really drive the decision, hiding them should change the model's prediction more than hiding random features.</p>
   <div class="grid g4" id="heroStats"></div>
 </section>
 
@@ -137,8 +137,9 @@ details summary{cursor:pointer;color:var(--text-2);font-size:14px}
 <section id="inspector">
   <div class="kicker">Part 2 · Open the black box</div>
   <h2>Explain one alert, then test the explanation</h2>
-  <p class="lead">Pick a flow. The model predicts; TreeSHAP and LIME each rank the features behind that prediction; the deletion test then replaces the top-ranked features with typical training values and measures how far the model's confidence falls, against random and bottom-ranked controls.</p>
+  <p class="lead">Pick a record. The model predicts; TreeSHAP and LIME each rank the features behind that prediction; the deletion test then replaces the top-ranked features with typical training values and measures how far the model's confidence falls, against random and bottom-ranked controls.</p>
   <div class="controls" id="inspControls"></div>
+  <p class="small" id="inspNote" style="margin:0 0 16px;max-width:900px"></p>
   <div class="grid g3" id="inspTop"></div>
   <div class="grid g2" style="margin-top:16px" id="inspExpl"></div>
   <div class="card" style="margin-top:16px" id="inspDeletion"></div>
@@ -213,13 +214,16 @@ const pct = (v, d = 1) => (100 * v).toFixed(d) + "%";
 const nice = {random_forest: "Random Forest", xgboost: "XGBoost", binary: "binary", multiclass: "multiclass",
   GeNIS2025: "GeNIS 2025 (enterprise flows)", Gotham2025: "Gotham 2025 (IoT packets)"};
 const short = {GeNIS2025: "GeNIS", Gotham2025: "Gotham", random_forest: "RF", xgboost: "XGB", binary: "bin", multiclass: "multi"};
-const classColor = c => {
-  const k = String(c).toLowerCase();
-  if (k === "normal" || k === "benign") return "var(--c-benign)";
-  if (k === "attack") return "var(--c-dos)";
-  if (["bruteforce", "dos", "recon"].includes(k)) return `var(--c-${k})`;
-  return "var(--text-3)";
-};
+const FAMILIES = [
+  ["Benign", /^(normal|benign)$/i, "var(--c-benign)"],
+  ["Flooding / DoS", /flood|^dos$|amplification/i, "var(--c-dos)"],
+  ["Scan / recon", /scan|recon/i, "var(--c-recon)"],
+  ["Brute force", /brute/i, "var(--c-bruteforce)"],
+  ["Command & control", /c&c/i, "var(--c-c2)"],
+  ["Transfer / reporting", /download|transfer|reporting/i, "var(--c-transfer)"],
+  ["Attack", /^attack$/i, "var(--c-dos)"]];
+const family = c => FAMILIES.find(f => f[1].test(String(c))) || ["Other", null, "var(--text-3)"];
+const classColor = c => family(c)[2];
 const tip = $("#tip");
 function showTip(e, rows) {
   tip.replaceChildren();
@@ -244,7 +248,7 @@ function tierInfo(t) {
 
 // ---------- charts ----------
 function divergingBars(container, items, opts = {}) {
-  const W = opts.width || 520, rowH = 26, labelW = 120, valW = 70, H = items.length * rowH + 24;
+  const W = opts.width || 520, rowH = 26, labelW = Math.max(120, 14 + 6.3 * Math.max(...items.map(d => d.feature.length))), valW = 70, H = items.length * rowH + 24;
   const svg = s("svg", {viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img", "aria-label": opts.label || "attribution chart"}, container);
   const max = Math.max(1e-12, ...items.map(d => Math.abs(d.attribution)));
   const x0 = labelW + (W - labelW - valW) / 2, half = (W - labelW - valW) / 2 - 4;
@@ -296,25 +300,43 @@ function lineChart(container, xs, series, opts = {}) {
   hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); hideTip(); });
 }
 
-function heatmap(container, classes, matrix) {
-  const n = classes.length, cell = n > 2 ? 64 : 84, lab = 96, W = lab + n * cell + 4, H = lab - 40 + n * cell + 30;
+function heatmap(container, classes, matrix, unit) {
+  const n = classes.length, many = n > 6, cell = many ? 44 : n > 2 ? 64 : 84, lab = many ? 190 : 130, top = many ? 150 : 40;
+  const W = lab + n * cell + (many ? 90 : 4), H = top + n * cell + 6;
   const svg = s("svg", {viewBox: `0 0 ${W} ${H}`, width: "100%", style: `max-width:${W + 40}px`, role: "img", "aria-label": "confusion matrix"}, container);
   const max = Math.max(...matrix.flat());
   const ramp = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
-  const top = 40;
-  classes.forEach((c, j) => s("text", {x: lab + j * cell + cell / 2, y: top - 8, "text-anchor": "middle", class: "lbl"}, svg, c));
+  classes.forEach((c, j) => {
+    const x = lab + j * cell + cell / 2;
+    s("text", many ? {x, y: top - 8, transform: `rotate(-40 ${x} ${top - 8})`, class: "lbl"} : {x, y: top - 8, "text-anchor": "middle", class: "lbl"}, svg, c);
+  });
   classes.forEach((a, i) => {
     s("text", {x: lab - 8, y: top + i * cell + cell / 2 + 4, "text-anchor": "end", class: "lbl"}, svg, a);
     classes.forEach((p, j) => {
-      const v = matrix[i][j], t = v === 0 ? 0 : Math.log1p(v) / Math.log1p(max), k = Math.min(6, Math.floor(t * 6.99));
+      const v = matrix[i][j], k = v === 0 ? 0 : Math.min(6, Math.floor(Math.log1p(v) / Math.log1p(max) * 6.99));
       const g = s("g", {}, svg);
-      s("rect", {x: lab + j * cell + 1, y: top + i * cell + 1, width: cell - 2, height: cell - 2, rx: 4, fill: v === 0 ? css("--surface-2") : ramp[k]}, g);
-      s("text", {x: lab + j * cell + cell / 2, y: top + i * cell + cell / 2 + 5, "text-anchor": "middle", style: `fill:${k >= 3 ? "#fff" : "#191919"};font-weight:600;font-size:13px`}, g, v.toLocaleString());
-      hover(g, () => [[v.toLocaleString(), "flows"], ["actual", a], ["predicted", p]]);
+      s("rect", {x: lab + j * cell + 1, y: top + i * cell + 1, width: cell - 2, height: cell - 2, rx: 4, fill: v === 0 ? css("--surface-2") : ramp[k],
+        ...(v && i !== j ? {stroke: css("--neg"), "stroke-width": 1.5} : {})}, g);
+      if (v || !many) s("text", {x: lab + j * cell + cell / 2, y: top + i * cell + cell / 2 + 5, "text-anchor": "middle",
+        style: `fill:${v === 0 ? css("--text-3") : k >= 3 ? "#fff" : "#191919"};font-weight:600;font-size:${many ? 12 : 13}px`}, g, v.toLocaleString());
+      hover(g, () => [[v.toLocaleString(), unit], ["actual", a], ["predicted", p]]);
     });
   });
-  s("text", {x: lab + n * cell / 2, y: 12, "text-anchor": "middle"}, svg, "predicted →");
-  s("text", {x: 10, y: top + n * cell / 2, transform: `rotate(-90 10 ${top + n * cell / 2})`, "text-anchor": "middle"}, svg, "actual →");
+  s("text", {x: lab - 8, y: top - 8, "text-anchor": "end"}, svg, "actual ↓  predicted →");
+}
+
+function classF1(container, perClass) {
+  const rows = perClass.filter(r => r.support > 0).sort((a, b) => a.f1 - b.f1);
+  const W = 540, rh = 22, lab = 180, H = rows.length * rh + 6;
+  const svg = s("svg", {viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img", "aria-label": "F1 per class"}, container);
+  rows.forEach((r, i) => {
+    const y = i * rh + 2, g = s("g", {}, svg), w = r.f1 * (W - lab - 60);
+    s("rect", {x: 0, y, width: W, height: rh, fill: "transparent"}, g);
+    s("text", {x: lab - 8, y: y + 15, "text-anchor": "end", class: "lbl"}, g, r.class);
+    s("rect", {x: lab, y: y + 4, width: Math.max(2, w), height: rh - 9, rx: 4, fill: css("--shap")}, g);
+    s("text", {x: lab + Math.max(2, w) + 8, y: y + 15}, g, r.f1.toFixed(2));
+    hover(g, () => [[r.f1.toFixed(3), "F1"], [r.precision.toFixed(3), "precision"], [r.recall.toFixed(3), "recall"], [r.support.toLocaleString(), "test records of " + r.class]]);
+  });
 }
 
 // ---------- hero + pipeline ----------
@@ -341,26 +363,36 @@ function hero() {
 }
 
 // ---------- Part 1: live ----------
+const liveSets = LIVE ? Object.keys(LIVE.datasets) : [];
+const liveAlerts = liveSets.flatMap(d => LIVE.datasets[d].alerts);
+let liveDataset = liveSets[0], feedTimer = null;
 function live() {
-  const body = $("#liveBody");
+  clearInterval(feedTimer); feedTimer = null;
+  const body = $("#liveBody"); body.replaceChildren();
   if (!LIVE) {
     $("#liveLead").textContent = "The live run has not been executed on this machine yet. The table shows the paper's frozen seed-42 results; run the command below to retrain and refresh this page.";
     const c = h("div", {class: "card"}, body);
-    h("p", {}, c, "Retrain the four GeNIS detectors with the paper's code and settings, run them on held-out traffic and explain alerts:");
+    h("p", {}, c, "Retrain the detectors with the paper's code and settings, run them on held-out traffic and explain alerts:");
     h("pre", {class: "mono", style: "background:var(--surface-2);padding:12px;border-radius:8px;overflow:auto"}, c,
       ".venv\\Scripts\\python.exe demo\\live_demo.py\n.venv\\Scripts\\python.exe demo\\build_demo.py");
     frozenModelTable(c);
     return;
   }
-  const L = LIVE, sp = L.split;
-  $("#liveLead").textContent = `Run on ${new Date(L.generated_utc).toLocaleString()}: the paper's training code, settings and seed (${L.seed}) retrained four detectors on GeNIS 2025, then scored ${sp.test_rows.toLocaleString()} flows from connections the models never saw.`;
+  const L = LIVE.datasets[liveDataset], sp = L.split, units = L.unit + "s", keys = Object.keys(L.models), last = keys.find(k => k.endsWith("multiclass_xgboost"));
+  $("#liveLead").textContent = `Run on ${new Date(L.generated_utc).toLocaleString()}: the paper's training code, settings and seed (${L.seed}) retrained four detectors on ${nice[liveDataset]}, then scored ${sp.test_rows.toLocaleString()} ${units} from connections the models never saw.`;
+  const bar = h("div", {class: "controls"}, body), seg = h("div", {class: "seg"}, bar);
+  Object.keys(RESEARCH.sources).forEach(d => {
+    const b = h("button", {class: d === liveDataset ? "on" : ""}, seg, nice[d]);
+    if (!liveSets.includes(d)) { b.disabled = true; b.title = "Not in the live run"; }
+    b.onclick = () => { liveDataset = d; live(); };
+  });
   const allMatch = Object.values(L.data_check).every(d => d.match);
   const g = h("div", {class: "grid g4"}, body);
-  [[sp.train_rows.toLocaleString(), `training flows from ${sp.train_connections.toLocaleString()} connections`],
-   [sp.test_rows.toLocaleString(), `test flows from ${sp.test_connections.toLocaleString()} unseen connections`],
-   [String(sp.shared_connections), "connections shared between train and test (leakage check)"],
-   [allMatch ? "✔ identical" : "✖ differs", "prepared data vs. paper's frozen SHA-256 hashes"]]
-    .forEach(([v, l], i) => { const c = h("div", {class: "card stat"}, g); h("div", {class: "v", style: i >= 2 ? `color:var(--${(i === 2 ? sp.shared_connections === 0 : allMatch) ? "good" : "bad"})` : ""}, c, v); h("div", {class: "l"}, c, l); });
+  [[sp.train_rows.toLocaleString(), `training ${units} from ${sp.train_connections.toLocaleString()} connections`, ""],
+   [sp.test_rows.toLocaleString(), `test ${units} from ${sp.test_connections.toLocaleString()} unseen connections`, ""],
+   [String(sp.shared_connections), "connections shared between train and test (leakage check)", sp.shared_connections === 0 ? "good" : "bad"],
+   [allMatch ? "✔ identical" : "✖ differs", "prepared data vs. paper's frozen SHA-256 hashes", allMatch ? "good" : "bad"]]
+    .forEach(([v, l, col]) => { const c = h("div", {class: "card stat"}, g); h("div", {class: "v", style: col ? `color:var(--${col})` : ""}, c, v); h("div", {class: "l"}, c, l); });
 
   const row = h("div", {class: "grid g2", style: "margin-top:16px"}, body);
   const left = h("div", {class: "card"}, row);
@@ -368,62 +400,75 @@ function live() {
   const t = h("table", {}, left), hr = h("tr", {}, h("thead", {}, t));
   ["Detector", "Train", "Score test set", "Macro-F1 live", "Paper", ""].forEach((x, i) => h("th", {class: i > 0 && i < 5 ? "num" : ""}, hr, x));
   const tb = h("tbody", {}, t);
-  const keys = Object.keys(L.models);
   keys.forEach(k => {
-    const m = L.models[k], tr = h("tr", {}, tb);
-    const same = Math.abs(m.metrics.macro_f1_supported_classes - m.paper.macro_f1_supported_classes) < 5e-4;
+    const m = L.models[k], tr = h("tr", {}, tb), a = m.metrics.macro_f1_supported_classes, b = m.paper.macro_f1_supported_classes;
+    const same = a.toFixed(4) === b.toFixed(4);
     h("td", {}, tr, `${nice[m.model]} · ${m.task}`);
     h("td", {class: "num"}, tr, m.train_seconds.toFixed(1) + " s");
     h("td", {class: "num"}, tr, `${Math.round(m.predict_ms)} ms`);
-    h("td", {class: "num"}, tr, m.metrics.macro_f1_supported_classes.toFixed(4));
-    h("td", {class: "num"}, tr, m.paper.macro_f1_supported_classes.toFixed(4));
-    h("td", {class: same ? "ok" : "no"}, tr, same ? "✔ reproduced" : "≠");
+    h("td", {class: "num"}, tr, a.toFixed(4));
+    h("td", {class: "num"}, tr, b.toFixed(4));
+    h("td", {class: same ? "ok" : "no", style: "white-space:nowrap"}, tr, same ? "✔ same" : `${a > b ? "+" : ""}${(a - b).toFixed(4)}`);
   });
-  h("p", {class: "tiny"}, left, `Models saved to outputs/live_demo/models/. Scoring speed: ${Math.round(L.models[keys[3]].flows_per_second).toLocaleString()} flows/s (XGBoost multiclass, this laptop).`);
+  h("p", {class: "tiny"}, left, `Macro-F1 averages every class equally, so rare attacks count as much as common ones. Models saved to outputs/live_demo/models/.`);
 
+  const many = L.models[last].classes.length > 6;
   const right = h("div", {class: "card"}, row);
-  h("h3", {}, right, "Confusion matrix on unseen connections");
-  const ctl = h("div", {class: "controls"}, right), sel = h("select", {"aria-label": "detector"}, ctl);
+  const matrixCard = many ? h("div", {class: "card", style: "margin-top:16px"}, body) : right;
+  h("h3", {}, matrixCard, "Confusion matrix on unseen connections");
+  const ctl = h("div", {class: "controls"}, matrixCard), sel = h("select", {"aria-label": "detector"}, ctl);
   keys.forEach(k => h("option", {value: k}, sel, `${nice[L.models[k].model]} · ${L.models[k].task}`));
-  sel.value = keys[3];
-  const hm = h("div", {}, right);
-  const draw = () => { hm.replaceChildren(); heatmap(hm, L.models[sel.value].classes, L.models[sel.value].confusion); };
+  sel.value = last;
+  const note = h("p", {class: "small"}, matrixCard), hm = h("div", {}, matrixCard);
+  const draw = () => {
+    const m = L.models[sel.value], wrong = [];
+    m.confusion.forEach((r, i) => r.forEach((v, j) => { if (v && i !== j) wrong.push([v, m.classes[i], m.classes[j]]); }));
+    wrong.sort((a, b) => b[0] - a[0]);
+    const total = wrong.reduce((x, w) => x + w[0], 0);
+    note.textContent = total ? `${total.toLocaleString()} of ${sp.test_rows.toLocaleString()} ${units} wrong (outlined in red). Largest confusion: ${wrong[0][0].toLocaleString()} ${wrong[0][1]} ${wrong[0][0] === 1 ? L.unit : units} labelled ${wrong[0][2]}.`
+      : `All ${sp.test_rows.toLocaleString()} ${units} labelled correctly.`;
+    hm.replaceChildren(); heatmap(hm, m.classes, m.confusion, units);
+  };
   sel.onchange = draw; draw();
+  if (many) {
+    h("h3", {}, right, "Which traffic is hard to name?");
+    h("p", {class: "small muted"}, right, "F1 per class for XGBoost multiclass, hardest first. Classes with no test records are left out.");
+    classF1(right, L.models[last].per_class);
+  }
 
   // traffic replay
   const fc = h("div", {class: "card", style: "margin-top:16px"}, body);
   h("h3", {}, fc, "Replay: the trained XGBoost detector labelling held-out traffic");
-  h("p", {class: "small muted"}, fc, `${L.feed.length} randomly sampled test flows, each with the live model's real prediction. Not live packet capture: these are labelled held-out records replayed in order.`);
+  h("p", {class: "small muted"}, fc, `${L.feed.length} randomly sampled test ${units}, each with the live model's real prediction. Not live packet capture: these are labelled held-out records.`);
   const ctl2 = h("div", {class: "controls"}, fc);
   const play = h("button", {class: "primary"}, ctl2, "▶ Start replay");
   const speed = h("select", {"aria-label": "speed"}, ctl2); [["Normal", 220], ["Fast", 60], ["Slow", 600]].forEach(([n, v]) => h("option", {value: v}, speed, n));
   const counters = h("div", {class: "counter", style: "margin-bottom:12px"}, fc);
   const feed = h("div", {class: "feed"}, fc);
   const header = h("div", {class: "row hdr"}, feed); ["Row", "Proto", "Ports", "Actual", "Predicted", "Conf."].forEach(x => h("span", {}, header, x));
-  const tally = {}, counts = {seen: 0, correct: 0};
-  const counterNodes = {};
-  const addCounter = (key, label, color) => { const d = h("div", {}, counters); const b = h("b", {}, d, "0"); const l = h("span", {class: "small muted"}, d); if (color) h("span", {class: "dot", style: `background:${color}`}, l); l.append(label); counterNodes[key] = b; };
-  addCounter("seen", "flows scored"); addCounter("acc", "correct so far");
-  L.models[keys[3]].classes.forEach(c => addCounter(c, `predicted ${c}`, classColor(c)));
-  let timer = null, pos = 0;
+  const nodes = {}, tally = {};
+  const addCounter = (key, label, color) => { const d = h("div", {}, counters); nodes[key] = h("b", {}, d, "0"); const l = h("span", {class: "small muted"}, d); if (color) h("span", {class: "dot", style: `background:${color}`}, l); l.append(label); };
+  addCounter("seen", `${units} scored`); addCounter("wrong", "wrong so far"); addCounter("acc", "correct so far");
+  FAMILIES.filter(f => L.models[last].classes.some(c => family(c) === f)).forEach(f => addCounter(f[0], f[0], f[2]));
+  let pos = 0;
+  const bump = k => { tally[k] = (tally[k] || 0) + 1; nodes[k].textContent = tally[k]; };
   const step = () => {
-    if (pos >= L.feed.length) { clearInterval(timer); timer = null; play.textContent = "↺ Replay again"; return; }
-    const f = L.feed[pos++], r = h("div", {class: "row"});
-    h("span", {class: "mono"}, r, "#" + f.row); h("span", {}, r, f.Proto ?? "–"); h("span", {class: "mono"}, r, `${f.Sport ?? "?"} → ${f.Dport ?? "?"}`);
+    if (pos >= L.feed.length) { clearInterval(feedTimer); feedTimer = null; play.textContent = "↺ Replay again"; return; }
+    const f = L.feed[pos++], ok = f.predicted === f.actual, r = h("div", {class: "row", style: ok ? "" : "background:var(--bad-bg)"});
+    h("span", {class: "mono"}, r, "#" + f.row); h("span", {}, r, f.proto ?? "–"); h("span", {class: "mono"}, r, f.sport == null && f.dport == null ? "–" : `${f.sport ?? "?"} → ${f.dport ?? "?"}`);
     const a = h("span", {}, r); h("span", {class: "dot", style: `background:${classColor(f.actual)}`}, a); a.append(f.actual);
-    const p = h("span", {style: "font-weight:600"}, r); h("span", {class: "dot", style: `background:${classColor(f.predicted)}`}, p); p.append(f.predicted + (f.predicted === f.actual ? "" : " ✖"));
+    const p = h("span", {style: "font-weight:600"}, r); h("span", {class: "dot", style: `background:${classColor(f.predicted)}`}, p); p.append(f.predicted + (ok ? "" : " ✖"));
     h("span", {class: "mono"}, r, pct(f.confidence, 1));
     header.after(r); if (feed.children.length > 14) feed.lastChild.remove();
-    counts.seen++; counts.correct += f.predicted === f.actual; tally[f.predicted] = (tally[f.predicted] || 0) + 1;
-    counterNodes.seen.textContent = counts.seen; counterNodes.acc.textContent = pct(counts.correct / counts.seen, 1);
-    Object.entries(tally).forEach(([k, v]) => counterNodes[k] && (counterNodes[k].textContent = v));
+    bump("seen"); if (!ok) bump("wrong"); bump(family(f.predicted)[0]);
+    nodes.acc.textContent = pct(1 - (tally.wrong || 0) / tally.seen, 1);
   };
   play.onclick = () => {
-    if (timer) { clearInterval(timer); timer = null; play.textContent = "▶ Resume"; return; }
-    if (pos >= L.feed.length) { pos = 0; counts.seen = counts.correct = 0; for (const k in tally) delete tally[k]; Object.values(counterNodes).forEach(n => n.textContent = "0"); while (feed.children.length > 1) feed.lastChild.remove(); }
-    timer = setInterval(step, +speed.value); play.textContent = "❚❚ Pause";
+    if (feedTimer) { clearInterval(feedTimer); feedTimer = null; play.textContent = "▶ Resume"; return; }
+    if (pos >= L.feed.length) { pos = 0; for (const k in tally) delete tally[k]; Object.values(nodes).forEach(n => n.textContent = "0"); while (feed.children.length > 1) feed.lastChild.remove(); }
+    feedTimer = setInterval(step, +speed.value); play.textContent = "❚❚ Pause";
   };
-  speed.onchange = () => { if (timer) { clearInterval(timer); timer = setInterval(step, +speed.value); } };
+  speed.onchange = () => { if (feedTimer) { clearInterval(feedTimer); feedTimer = setInterval(step, +speed.value); } };
 }
 
 function frozenModelTable(parent) {
@@ -439,26 +484,40 @@ const insp = {source: LIVE ? "live" : "paper", context: null, alert: 0};
 function inspector() {
   const ctl = $("#inspControls"); ctl.replaceChildren();
   const seg = h("div", {class: "seg"}, ctl);
-  [["live", "Live run (just trained)"], ["paper", "Paper's saved results"]].forEach(([k, n]) => {
+  [["live", "Live run"], ["paper", "Paper's saved results"]].forEach(([k, n]) => {
     const b = h("button", {class: insp.source === k ? "on" : ""}, seg, n);
     if (k === "live" && !LIVE) { b.disabled = true; b.title = "Run demo/live_demo.py first"; }
     b.onclick = () => { insp.source = k; insp.context = null; insp.alert = 0; inspector(); };
   });
   let contexts, alerts;
   if (insp.source === "live") {
-    contexts = [...new Set(LIVE.alerts.map(a => a.context))];
+    contexts = [...new Set(liveAlerts.map(a => a.context))];
   } else contexts = Object.keys(RESEARCH.contexts);
   if (!insp.context || !contexts.includes(insp.context)) insp.context = contexts.find(c => c.includes("multiclass_xgboost")) || contexts[0];
   h("label", {}, ctl, "Detector");
   const cs = h("select", {"aria-label": "detector"}, ctl);
   contexts.forEach(c => { const [d, t, ...m] = c.split("_"); h("option", {value: c}, cs, `${short[d]} · ${t} · ${nice[m.join("_")]}`); });
   cs.value = insp.context; cs.onchange = () => { insp.context = cs.value; insp.alert = 0; inspector(); };
-  alerts = insp.source === "live" ? LIVE.alerts.filter(a => a.context === insp.context) : RESEARCH.contexts[insp.context].alerts;
-  h("label", {}, ctl, "Flow");
-  const as = h("select", {"aria-label": "flow"}, ctl);
+  alerts = insp.source === "live" ? liveAlerts.filter(a => a.context === insp.context) : RESEARCH.contexts[insp.context].alerts;
+  h("label", {}, ctl, "Record");
+  const as = h("select", {"aria-label": "record"}, ctl);
   alerts.forEach((a, i) => h("option", {value: i}, as, `test row ${a.test_index} · actual ${a.actual}${a.correct === false || (a.predicted !== a.actual) ? " · MISCLASSIFIED" : ""}`));
   as.value = insp.alert; as.onchange = () => { insp.alert = +as.value; renderAlert(alerts[insp.alert]); };
+  gateNote(insp.source === "live" ? alerts : null);
   renderAlert(alerts[insp.alert]);
+}
+
+// Why a detector can pass the study-level test while single alerts need review.
+function gateNote(alerts) {
+  const box = $("#inspNote"); box.replaceChildren();
+  if (!alerts) return;
+  const L = LIVE.datasets[insp.context.split("_")[0]], n = alerts.length, F = L.split.features;
+  const ok = alerts.filter(a => a.evidence_tier === "SUPPORTED_FOR_THIS_ALERT").length;
+  const above = alerts.filter(a => a.deletion.TreeSHAP.lift > 0).length;
+  h("b", {}, box, `${ok} of ${n} alerts supported for this detector. `);
+  let text = `TreeSHAP's features beat the average random ranking for ${above} of ${n}, which is the comparison the study averages over connections. A single alert is held to a stricter rule: it must beat about 95% of ${L.random_trials} random rankings.`;
+  if (ok < n && 10 / F > 0.5) text += ` That is hard here because ${short[insp.context.split("_")[0]]} has only ${F} features: masking 10 hides ${Math.round(1000 / F)}% of the record, so random picks often do nearly as well.`;
+  box.append(text);
 }
 
 function renderAlert(a) {
@@ -473,24 +532,24 @@ function renderAlert(a) {
   h("div", {class: "muted small"}, p, `confidence ${pct(a.confidence, 2)} · actual label: ${a.actual} ${a.predicted === a.actual ? "✔ correct" : "✖ wrong"}`);
   if (isLive) {
     const box = h("div", {style: "margin-top:12px;display:grid;gap:6px"}, p);
-    Object.entries(a.probabilities).sort((x, y) => y[1] - x[1]).forEach(([c, v]) => {
-      const r = h("div", {style: "display:grid;grid-template-columns:90px 1fr 64px;gap:8px;align-items:center;font-size:13px"}, box);
+    Object.entries(a.probabilities).sort((x, y) => y[1] - x[1]).slice(0, 5).forEach(([c, v]) => {
+      const r = h("div", {style: "display:grid;grid-template-columns:minmax(90px,auto) 1fr 64px;gap:8px;align-items:center;font-size:13px"}, box);
       h("span", {}, r, c); const bar = h("div", {class: "probbar"}, r); h("div", {style: `width:${Math.max(.5, v * 100)}%;background:${classColor(c)}`}, bar); h("span", {class: "mono"}, r, pct(v, 2));
     });
   }
   // flow card
   const f = h("div", {class: "card"}, top);
-  h("h3", {}, f, isLive ? "② The flow it saw" : "② Where this record comes from");
+  h("h3", {}, f, isLive ? "② The record it saw" : "② Where this record comes from");
   if (isLive) {
     const t = h("table", {}, f), tb = h("tbody", {}, t);
-    [["Connection", a.connection], ...Object.entries(a.flow)].forEach(([k, v]) => { const tr = h("tr", {}, tb); h("td", {class: "muted"}, tr, k); h("td", {class: "mono"}, tr, v == null ? "–" : String(v)); });
+    [["Connection", a.connection], ...Object.entries(a.flow)].forEach(([k, v]) => { const tr = h("tr", {}, tb); h("td", {class: "muted"}, tr, k); h("td", {class: "mono", style: "overflow-wrap:anywhere"}, tr, v == null ? "–" : String(v)); });
   } else {
     h("p", {class: "small"}, f, `Held-out ${ctx.dataset} record #${a.test_index}, one of the 100 records the study explained for this detector (seed 42). Values are read from outputs/recent2025/contexts/${insp.context}_42/.`);
     h("p", {class: "small muted"}, f, `Detector macro-F1 on the test set: ${ctx.metrics_seed42.macro_f1_supported_classes.toFixed(4)}. Explained connection groups: ${ctx.shap_control.groups}.`);
   }
   // evidence card
   const e = h("div", {class: "card"}, top);
-  h("h3", {}, e, "④ Can we trust this explanation?");
+  h("h3", {}, e, "Verdict: can we trust this explanation?");
   let tier;
   if (isLive) tier = a.evidence_tier;
   else {
@@ -498,15 +557,15 @@ function renderAlert(a) {
     tier = !ctx.shap_control_passed ? "UNSUPPORTED" : (mean(d.top) > mean(d.random) ? "SUPPORTED_FOR_THIS_ALERT" : "REVIEW_REQUIRED");
   }
   const ti = tierInfo(tier), tb = h("div", {class: `tier ${ti.cls}`}, e);
-  h("div", {class: "ic"}, tb, ti.ic); const tx = h("div", {}, tb); h("div", {style: "font-weight:700"}, tx, ti.name);
+  h("div", {class: "ic"}, tb, ti.ic); const tx = h("div", {}, tb); h("div", {style: "font-weight:700"}, tx, isLive ? ti.name : tier === "SUPPORTED_FOR_THIS_ALERT" ? "Beats the saved random ranking" : "Does not beat the saved random ranking");
   h("div", {class: "small"}, tx, isLive ? a.evidence_meaning :
     tier === "SUPPORTED_FOR_THIS_ALERT" ? "Masking TreeSHAP's top features dropped confidence more than random masking for this record (study-level control passed)." :
     "TreeSHAP's top features did not beat random features for this record; an analyst should review it.");
   if (isLive) {
     const d = a.deletion.TreeSHAP;
-    h("p", {class: "small muted", style: "margin:10px 0 0"}, e, `TreeSHAP top-feature deletion ${fmt(d.top_score)} vs random ${fmt(d.random_mean)} (95th pct ${fmt(d.random_p95)}); empirical p = ${fmt(d.p, 4)} over 200 random rankings.`);
+    h("p", {class: "small muted", style: "margin:10px 0 0"}, e, `TreeSHAP top-feature deletion ${fmt(d.top_score)} vs random ${fmt(d.random_mean)} (95th pct ${fmt(d.random_p95)}); empirical p = ${fmt(d.p, 4)} over ${LIVE.datasets[a.context.split("_")[0]].random_trials} random rankings.`);
   } else {
-    h("p", {class: "tiny", style: "margin:10px 0 0"}, e, "Indicative: the saved study stores one random ranking per k for each record, so this compares against that. The live run applies the full gate with 200 random rankings.");
+    h("p", {class: "tiny", style: "margin:10px 0 0"}, e, "Indicative only: the study saved one random ranking per record. The full evidence gate, with 200 random rankings, runs in the live run.");
   }
   h("p", {class: "tiny", style: "margin:8px 0 0"}, e, `Study-level check for this detector: TreeSHAP beat random features, lift ${fmt(ctx.shap_control.lift)} [${fmt(ctx.shap_control.ci[0])}, ${fmt(ctx.shap_control.ci[1])}], Holm p ${ctx.shap_control.holm_p < 1e-4 ? "< 0.0001" : fmt(ctx.shap_control.holm_p, 4)}.`);
 
@@ -524,13 +583,13 @@ function renderAlert(a) {
       const chips = h("span", {class: "chips", style: "display:inline-flex"}, m);
       a.paper_top5_shap.forEach(fe => h("span", {class: "chip" + (a.live_top5_shap.includes(fe) ? " match" : "")}, chips, fe));
       const same = a.paper_top5_shap.filter(fe => a.live_top5_shap.includes(fe)).length;
-      h("div", {class: "tiny"}, c, `${same}/5 match the live retrained model (outlined).`);
+      h("div", {class: "tiny"}, c, `${same}/5 match the retrained model (outlined).`);
     }
   });
 
   // deletion test
   const del = $("#inspDeletion"); del.replaceChildren();
-  h("h3", {}, del, "⑤ The deletion test: hide the top-k features, does the model change its mind?");
+  h("h3", {}, del, "④ The deletion test: hide the top-k features, does the model change its mind?");
   h("p", {class: "small muted"}, del, "Each feature is replaced by its training median (numbers) or mode (categories). Higher = the masked features mattered more. A faithful explanation should beat the random line; the bottom-ranked line is a sanity floor.");
   const xs = ["1", "3", "5", "10"];
   let series;
@@ -538,7 +597,7 @@ function renderAlert(a) {
     const D = a.deletion;
     series = [{name: "TreeSHAP top-k", color: css("--shap"), values: D.TreeSHAP.top},
               {name: "LIME top-k", color: css("--lime"), values: D.LIME.top},
-              {name: "Random (mean of 200)", color: css("--random"), dash: "6 4", values: xs.map(() => D.TreeSHAP.random_mean)},
+              {name: "Random (average)", color: css("--random"), dash: "6 4", values: a.random_curve},
               {name: "Bottom-ranked", color: css("--bottom"), dash: "2 4", values: D.TreeSHAP.bottom}];
   } else {
     const D = a.deletion, v = (n, c) => xs.map(k => D[n]?.[c]?.[k] ?? null);
@@ -654,17 +713,18 @@ function results() {
 // ---------- Part 4: claims ----------
 function claims() {
   const hd = RESEARCH.headline, t = $("#claims");
+  const lat = n => { const v = RESEARCH.explanation_summary.filter(r => r.explainer === n).map(r => r.latency_median_ms); return `${Math.round(Math.min(...v))}–${Math.round(Math.max(...v))}`; };
   const hr = h("tr", {}, h("thead", {}, t)); ["Research claim (manuscript)", "Shown in this demo", "Evidence file / code"].forEach(x => h("th", {}, hr, x));
   const tb = h("tbody", {}, t);
   [["Connection-group holdout prevents train/test leakage", "Part 1: 0 shared connections; data hashes match the paper", "src/xai_ids/recent_data.py · data/prepared/*/provenance.json"],
    ["RF and XGBoost reach ≥0.9997 macro-F1 on GeNIS; Gotham multiclass is harder (~0.87)", "Part 1 live retrain vs paper; Part 3 F1 chart", "outputs/recent2025/predictive_summary.csv"],
    [`TreeSHAP > LIME in ${hd.shap_beats_lime}/${hd.paired_contexts} contexts (difference ${hd.diff_min.toFixed(4)}–${hd.diff_max.toFixed(4)})`, "Part 2 deletion curves for one alert; Part 3 dot plot for all", "outputs/recent2025/paired_comparisons.csv"],
    [`Top features beat random: TreeSHAP ${hd.shap_controls_passed}/24, LIME ${hd.lime_controls_passed}/24`, "Part 2 random line; Part 3 pass grid", "outputs/recent2025/fidelity_control_tests.csv"],
-   ["A per-alert evidence gate: Supported / Review required / Unsupported", "Part 2 card ④ (live: 200 random rankings per alert)", "src/xai_ids/transparency.py · explain_alert.py"],
+   ["A per-alert evidence gate: Supported / Review required / Unsupported", "Part 2 verdict card (live: 200 random rankings per alert)", "src/xai_ids/transparency.py · explain_alert.py"],
    ["Deletion scores depend on the masking reference", "Part 3 masking-reference chart", "outputs/recent2025/extended/masking_baseline_ablation.csv"],
-   ["TreeSHAP is ~1–2 ms per alert, LIME ~25–50 ms", "Part 2 live timings; Part 3 latency chart", "outputs/recent2025/explanation_summary.csv"]]
+   [`Median time per alert: TreeSHAP ${lat("TreeSHAP")} ms, LIME ${lat("LIME")} ms, depending on context`, "Part 2 live timings; Part 3 latency chart", "outputs/recent2025/explanation_summary.csv"]]
     .forEach(r => { const tr = h("tr", {}, tb); r.forEach((x, i) => h("td", {class: i === 2 ? "mono small" : ""}, tr, x)); });
-  $("#footer").textContent = `Page built ${BUILT} from outputs/recent2025${LIVE ? " and a live run (demo/data/live_results.json)" : ""}. Manuscript: output/pdf/xai_ids_traffic_sources_and_feature_masking.pdf.`;
+  $("#footer").textContent = `Page built ${BUILT} from outputs/recent2025${LIVE ? " and a live run of " + liveSets.map(d => short[d]).join(" and ") : ""}. Manuscript: output/pdf/xai_ids_traffic_sources_and_feature_masking.pdf.`;
 }
 
 // ---------- boot ----------
